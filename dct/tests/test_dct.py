@@ -85,6 +85,21 @@ class Channels(unittest.TestCase):
             with mock.patch.object(dist, 'PROJECTS', Path(folder)):
                 self.assertEqual(dist.microvm_workloads(), ['a' * 32])
 
+    def test_switch_overrides_downgrade_protection_only_when_needed(self):
+        def plan(current, target, offered):
+            with tempfile.TemporaryDirectory() as folder, \
+                    mock.patch.multiple(dist, installed_version=mock.Mock(return_value=current), pve_version=mock.Mock(return_value=None),
+                                        channel_candidate=mock.Mock(return_value=(offered, None)), cluster_nodes=mock.Mock(return_value=[]),
+                                        microvm_workloads=mock.Mock(return_value=[]), KEYRING=Path(__file__), UPSTREAM_LOCK=Path(folder) / 'lock'):
+                return dist.plan(target)
+        # A higher DCT revision of the same upstream release is an ordinary upgrade for APT and release.py.
+        result = plan('0.20.3', 'enhanced', '0.20.3+dct1')
+        self.assertEqual(result['transition'], 'upgrade')
+        self.assertNotIn('downgrade', ' '.join(result['notes']))
+        # Going back to a lower or equal revision needs the reviewed override.
+        self.assertEqual(plan('0.20.3+dct1', 'original', '0.20.3')['transition'], 'same-upstream')
+        self.assertEqual(plan('0.20.3+dct1~exp2', 'enhanced', '0.20.3+dct1')['transition'], 'same-upstream')
+
     def test_requirements_parsed_without_execution(self):
         self.assertTrue(dist.supports(dist.requirements_from(ROOT), 'pve-manager/9.3.1/abc'))
         self.assertFalse(dist.supports({(9, 3): (9, 3, 1)}, 'pve-manager/9.4.0/abc'))

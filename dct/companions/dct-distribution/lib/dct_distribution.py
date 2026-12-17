@@ -554,10 +554,14 @@ def plan(target):
             blockers.append(f'The {target} channel offers upstream {upstream_of(version)}, older than the installed upstream '
                             f'{upstream_of(current)}. Downgrades across upstream versions are refused because data-format '
                             'compatibility is unknown. Switch once the channel has caught up.')
+        elif cur and new and new[0] == cur[0] and new[1] > cur[1]:
+            transition = 'upgrade'
+            notes.append(f'Upstream version stays {upstream_of(current)}; {current} -> {version} is an ordinary package upgrade.')
         elif cur and new and new[0] == cur[0]:
+            # release.py refuses a lower revision, or the same revision with a different signed manifest, without its override.
             transition = 'same-upstream'
-            notes.append(f'Upstream version stays {upstream_of(current)}. APT treats {current} -> {version} as a '
-                         'package downgrade, so the switch installs that exact version deliberately.')
+            notes.append(f'Upstream version stays {upstream_of(current)}. Dockers for PVE treats {current} -> {version} as a '
+                         'downgrade or a different signed release, so the switch installs that exact version deliberately.')
         else:
             transition = 'upgrade'
             notes.append(f'This also upgrades upstream from {upstream_of(current)} to {upstream_of(version)}.')

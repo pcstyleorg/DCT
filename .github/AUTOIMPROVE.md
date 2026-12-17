@@ -14,6 +14,12 @@ The publishing workflows inherited from the parent (sync, release, publish, heal
 
 <!-- Newest first. One entry per run: date, commit subject, why it matters, how it was verified. -->
 
+### 2026-12-17: Switch: keep downgrade protection when only the DCT revision goes up
+
+- **Why:** `dct-distribution plan` labeled every switch within one upstream release as `same-upstream`, including Original `0.20.3` to Enhanced `0.20.3+dct1`. For that switch, the plan told the user "APT treats 0.20.3 -> 0.20.3+dct1 as a package downgrade", which is false, and `switch` set `BETTERDOCKER_ALLOW_DOWNGRADE=1`, turning off `release.py`'s downgrade check during an ordinary upgrade. Now a higher DCT revision counts as an upgrade. The override stays only where `release.py` needs it: a lower revision (Enhanced to Original) or the same revision with a different signed manifest (Experimental to Enhanced).
+- **Verified:** the new `Channels.test_switch_overrides_downgrade_protection_only_when_needed` in `dct/tests/test_dct.py` failed before the fix (`'same-upstream' != 'upgrade'`) and passes after it. `python3 dct/tests/test_dct.py` (20 tests) and `python3 dct/enhancements.py verify` pass.
+- **Parent sync:** merged palermostest25/DCT `main` (7ecd7e6, "Release DCT 0.20.4+dct1 on upstream v0.20.4") with no conflicts.
+
 ### 2026-12-17: Upstream mirror: require the signature to cover the installer, source archive and DEB
 
 - **Why:** `dct/repo/upstream.py fetch` checked only the files that the signed `RELEASE.json` happened to list. If that list left out `install.sh` or the source archive, the file was still mirrored to the Original channel release as "verified", checked only against the unsigned `SHA256SUMS`. Upstream's own `release.py` rejects such metadata, so DCT now requires the same exact set before mirroring.
