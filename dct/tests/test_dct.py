@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import release  # noqa: E402
+sys.path.insert(0, str(ROOT / 'dct/repo'))
+import upstream  # noqa: E402
 
 loader = importlib.machinery.SourceFileLoader('dct_distribution', str(ROOT / 'dct/companions/dct-distribution/lib/dct_distribution.py'))
 spec = importlib.util.spec_from_loader('dct_distribution', loader)
@@ -142,6 +145,51 @@ class MultiKeyTrust(unittest.TestCase):
                     release.check_version(upstream, state=state, manifest_digest='y')
                 release.check_version(upstream, True, state=state, manifest_digest='y')
                 release.check_version({'version': '0.20.4'}, state=state, manifest_digest='y')
+
+
+class UpstreamMirror(unittest.TestCase):
+    """upstream.fetch mirrors a release for the Original channel only when the signature covers every package file."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.source, self.target = Path(self.temp.name) / 'source', Path(self.temp.name) / 'target'
+        self.source.mkdir()
+        self.private, self.public = keypair(self.source, 2048)
+        self.files = ['install.sh', 'betterdockers-0.20.3.tar.gz', 'proxmox-betterdockers_0.20.3_all.deb']
+        for name in self.files:
+            (self.source / name).write_text('content of ' + name)
+        (self.source / 'release-key.pem').write_bytes(self.public.read_bytes())
+        sums = ''.join(f'{release.digest(self.source / name)}  {name}\n' for name in self.files)
+        (self.source / 'SHA256SUMS').write_text(sums)
+
+    def fetch(self, signed):
+        metadata = {'format': 1, 'version': '0.20.3', 'source': {}, 'artifacts': {n: release.digest(self.source / n) for n in signed}}
+        (self.source / 'RELEASE.json').write_text(json.dumps(metadata))
+        subprocess.run(['openssl', 'dgst', '-sha256', '-sign', str(self.private), '-out', str(self.source / 'RELEASE.sig'),
+                        str(self.source / 'RELEASE.json')], check=True)
+        names = [*self.files, 'RELEASE.json', 'RELEASE.sig', 'SHA256SUMS', 'release-key.pem']
+        listing = [{'tag': 'v0.20.3', 'version': '0.20.3', 'prerelease': False, 'published': 'x', 'url': 'x', 'notes': '',
+                    'assets': {name: 'https://example.test/' + name for name in names}}]
+        real_run = subprocess.run
+
+        def run(args, **kwargs):
+            if args[0] == 'curl':  # serve the asset from the local folder
+                shutil.copyfile(self.source / args[-1].rsplit('/', 1)[1], args[args.index('-o') + 1])
+                return subprocess.CompletedProcess(args, 0)
+            return real_run(args, **kwargs)
+        with mock.patch.object(upstream, 'releases', return_value=listing), mock.patch.object(upstream, 'KEY', self.public), \
+                mock.patch.object(upstream, 'PIN', release.fingerprint(self.public)), mock.patch.object(upstream.subprocess, 'run', run):
+            upstream.fetch('v0.20.3', self.target)
+
+    def test_fully_signed_release_is_mirrored(self):
+        self.fetch(self.files)
+        self.assertTrue((self.target / 'release.json').exists())
+
+    def test_unsigned_installer_is_refused(self):
+        with self.assertRaisesRegex(SystemExit, 'installer, source archive and DEB'):
+            self.fetch(self.files[1:])
+        self.assertFalse((self.target / 'release.json').exists())
 
 
 class TransactionGuard(unittest.TestCase):

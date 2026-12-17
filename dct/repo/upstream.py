@@ -64,7 +64,9 @@ def fetch(tag, directory):
     if not release:
         raise SystemExit(f'Upstream release {tag} not found')
     version = release['version']
-    wanted = EXPECTED | {f'betterdockers-{version}.tar.gz', f'proxmox-betterdockers_{version}_all.deb'}
+    # As upstream's release.py requires: the signature covers exactly these files.
+    signed = {'install.sh', f'betterdockers-{version}.tar.gz', f'proxmox-betterdockers_{version}_all.deb'}
+    wanted = EXPECTED | signed
     unexpected = set(release['assets']) - wanted
     if unexpected:
         raise SystemExit(f'Unexpected upstream assets in {tag}: {sorted(unexpected)}; review before mirroring')
@@ -82,6 +84,8 @@ def fetch(tag, directory):
     metadata = json.loads((directory / 'RELEASE.json').read_text())
     if metadata.get('version') != version:
         raise SystemExit('Signed metadata names a different version')
+    if set(metadata['artifacts']) != signed:
+        raise SystemExit('Signed metadata must identify exactly the installer, source archive and DEB')
     for name, digest in metadata['artifacts'].items():
         if sha256(directory / name) != digest:
             raise SystemExit(f'{name} does not match the signed upstream metadata')
