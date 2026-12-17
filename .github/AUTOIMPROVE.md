@@ -8,7 +8,7 @@ This fork of [palermostest25/DCT](https://github.com/palermostest25/DCT) improve
 
 Problems the run cannot solve on its own become issues labeled `autoimprove`.
 
-The publishing workflows inherited from the parent (sync, release, publish, health, microVM) are disabled in this fork, because they sign and publish packages with keys this fork does not have. `check.yml` and `dct-ci.yml` still run on every push.
+The publishing workflows inherited from the parent (sync, release, publish, health, microVM) are disabled in this fork, because they sign and publish packages with keys this fork does not have. `dct-ci.yml` is disabled too: its build job renders `install.sh` for the repository it runs in and requires it to match the committed one, which names palermostest25, so it fails on every fork. `check.yml` (Validate) still runs on every push.
 
 ## Entries
 
