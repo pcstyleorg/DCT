@@ -664,10 +664,12 @@ def switch(target, assume_yes=False, expected_plan=None, out=print):
                 if result.returncode:
                     raise ValueError(f'{command[-1]} failed with exit code {result.returncode}')
         except Exception:
-            if previous_sources is not None:
+            if previous_sources is None:
+                SOURCES.unlink(missing_ok=True)
+            else:
                 write_atomic(SOURCES, previous_sources)
-                write_atomic(STATE_FILE, json.dumps(previous_state, indent=2, sort_keys=True) + '\n')
-                subprocess.run(['apt-get', '-o', 'DPkg::Lock::Timeout=120', 'update'], capture_output=True)
+            write_atomic(STATE_FILE, json.dumps(previous_state, indent=2, sort_keys=True) + '\n')
+            subprocess.run(['apt-get', '-o', 'DPkg::Lock::Timeout=120', 'update'], capture_output=True)
             log('switch-failed', target=target)
             out('The switch failed. The previous channel was restored. Installed packages were left as APT finished them; '
                 'run "dct-distribution status" and see docs/recovery.md.')

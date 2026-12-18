@@ -14,6 +14,12 @@ The publishing workflows inherited from the parent (sync, release, publish, heal
 
 <!-- Newest first. One entry per run: date, commit subject, why it matters, how it was verified. -->
 
+### 2026-12-18: Switch: restore a missing channel when APT fails
+
+- **Why:** when `dct-distribution switch` failed during `apt-get`, it put back the previous `/etc/apt/sources.list.d/dct.sources` and `/etc/dct/distribution.json` only if `dct.sources` existed before the switch. On a node where that file had been removed, a failed switch left APT pointed at the target channel, while the tool printed "The previous channel was restored", and docs/channels-and-switching.md and docs/recovery.md promise the same. Now a failed switch removes the source it created and restores the earlier state in every case.
+- **Verified:** the new `Channels.test_failed_switch_restores_a_missing_channel` in `dct/tests/test_dct.py` failed before the fix (`dct.sources` still existed after the failed switch) and passes after it. `python3 dct/tests/test_dct.py` (22 tests) and `python3 dct/enhancements.py verify` pass.
+- **Parent sync:** palermostest25/DCT `main` (7ecd7e6) was already merged; nothing new.
+
 ### 2026-12-18: MicroVM: refuse removal while a DCT uses the Kata shim name
 
 - **Why:** `dct-microvm remove` checked for DCTs that use the microVM runtime before it deleted the `containerd-shim-kata-v2` link and `/opt/kata`, but it only recognized `runtime: kata`. Docker also accepts the shim name `runtime: io.containerd.kata.v2`, which runs through that same shim, and `dct-distribution` already counts such services as microVM workloads. `remove` would delete the runtime under those DCTs, even though docs/microvm.md says it refuses while any DCT uses it. Now both tools recognize the same runtime names.

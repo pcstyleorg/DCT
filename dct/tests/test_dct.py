@@ -123,6 +123,23 @@ class Channels(unittest.TestCase):
         self.assertEqual(plan('0.20.3+dct1', 'original', '0.20.3')['transition'], 'same-upstream')
         self.assertEqual(plan('0.20.3+dct1~exp2', 'enhanced', '0.20.3+dct1')['transition'], 'same-upstream')
 
+    def test_failed_switch_restores_a_missing_channel(self):
+        # A node without dct.sources (removed by hand) must not keep the target channel when APT fails.
+        proposal = {'scope': '', 'notes': [], 'blockers': [], 'plan_id': 'x', 'actions': [], 'current': '0.20.3+dct1',
+                    'version': '0.20.3', 'transition': 'same-upstream'}
+        failing = mock.Mock(return_value=subprocess.CompletedProcess([], 100, stdout='E: failed'))
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            paths = dict(SOURCES=folder / 'dct.sources', PREFERENCES=folder / 'preferences', STATE_FILE=folder / 'distribution.json',
+                         LOCK=folder / 'lock', LOG=folder / 'log')
+            with mock.patch.multiple(dist, plan=mock.Mock(return_value=proposal), guest_inventory=mock.Mock(return_value=None),
+                                     defaults=mock.Mock(return_value={'repository': 'https://example.test/apt', 'origin_host': 'example.test'}),
+                                     **paths), mock.patch.object(dist.subprocess, 'run', failing):
+                with self.assertRaises(ValueError):
+                    dist.switch('original', assume_yes=True, out=lambda line: None)
+                self.assertFalse(paths['SOURCES'].exists())
+                self.assertIsNone(dist.current_channel())
+
     def test_requirements_parsed_without_execution(self):
         self.assertTrue(dist.supports(dist.requirements_from(ROOT), 'pve-manager/9.3.1/abc'))
         self.assertFalse(dist.supports({(9, 3): (9, 3, 1)}, 'pve-manager/9.4.0/abc'))
