@@ -29,6 +29,9 @@ loader.exec_module(dist)
 guard_spec = importlib.util.spec_from_file_location('apt_guard', ROOT / 'scripts/apt-guard.py')
 guard = importlib.util.module_from_spec(guard_spec)
 guard_spec.loader.exec_module(guard)
+microvm_loader = importlib.machinery.SourceFileLoader('dct_microvm', str(ROOT / 'dct/companions/dct-microvm/dct-microvm'))
+microvm = importlib.util.module_from_spec(importlib.util.spec_from_loader('dct_microvm', microvm_loader))
+microvm_loader.exec_module(microvm)
 ARGS = None
 
 
@@ -84,6 +87,26 @@ class Channels(unittest.TestCase):
             (Path(folder) / ('b' * 32)).mkdir()
             with mock.patch.object(dist, 'PROJECTS', Path(folder)):
                 self.assertEqual(dist.microvm_workloads(), ['a' * 32])
+
+    def test_microvm_remove_sees_every_kata_workload(self):
+        # Docker also accepts the shim name, which resolves to the containerd-shim-kata-v2 that remove deletes.
+        cases = {'kata-yaml': ('compose.source.yaml', 'services:\n  app:\n    runtime: kata\n'),
+                 'kata-json': ('compose.runtime.json', '{"services": {"app": {"runtime": "kata"}}}'),
+                 'shim-yaml': ('compose.source.yaml', 'services:\n  app:\n    runtime: io.containerd.kata.v2\n'),
+                 'shim-json': ('compose.runtime.json', '{"services": {"app": {"runtime": "io.containerd.kata.v2"}}}'),
+                 'runc': ('compose.runtime.json', '{"services": {"app": {"runtime": "runc"}}}'),
+                 'katana': ('compose.source.yaml', 'services:\n  app:\n    image: katana\n')}
+        with tempfile.TemporaryDirectory() as folder:
+            for name, (file, text) in cases.items():
+                (Path(folder) / name).mkdir()
+                (Path(folder) / name / file).write_text(text)
+            sandbox = {name: Path(folder) / 'absent' / name for name in ('DAEMON', 'SHIM', 'KATA', 'STATE')}
+            with mock.patch.object(dist, 'PROJECTS', Path(folder)), mock.patch.multiple(microvm, PROJECTS=Path(folder), **sandbox):
+                expected = ['kata-json', 'kata-yaml', 'shim-json', 'shim-yaml']
+                self.assertEqual(dist.microvm_workloads(), expected)
+                self.assertEqual(microvm.workloads(), expected)
+                with self.assertRaises(SystemExit):
+                    microvm.remove()
 
     def test_switch_overrides_downgrade_protection_only_when_needed(self):
         def plan(current, target, offered):

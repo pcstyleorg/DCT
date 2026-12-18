@@ -108,7 +108,8 @@ def workloads():
                     text += (project / name).read_text()
                 except OSError:
                     pass
-            if re.search(r'(runtime:\s*["\']?kata\b|"runtime"\s*:\s*"kata")', text):
+            # Also the shim name (io.containerd.kata.v2), which Docker resolves to the shim that remove deletes.
+            if re.search(r'(runtime:\s*["\']?(kata|io\.containerd\.kata)\b|"runtime"\s*:\s*"(kata|io\.containerd\.kata)\b)', text):
                 found.append(project.name)
     return sorted(found)
 

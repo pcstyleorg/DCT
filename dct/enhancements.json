@@ -60,7 +60,7 @@
       "files": ["dct/companions/dct-microvm/"],
       "verify": [["scripts/dctlib/hardening.py", "'runtime'"]],
       "upstream_equivalent": [["scripts/dctlib/deployment.py", "kata"]],
-      "tests": [".github/workflows/dct-microvm.yml"],
+      "tests": ["dct/tests/test_dct.py:Channels.test_microvm_remove_sees_every_kata_workload", ".github/workflows/dct-microvm.yml"],
       "depends": [],
       "accepted_upstream": false,
       "experimental": true
